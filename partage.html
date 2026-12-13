@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Ouvrir un dossier partagé – IndexNotes</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 0 auto; padding: 1.5rem; line-height: 1.5; color-scheme: light dark; }
+  button, a.button { display: block; box-sizing: border-box; width: 100%; min-height: 3rem; margin: 1rem 0; padding: .75rem; font: inherit; font-weight: 600; text-align: center; text-decoration: none; color: #fff; background: #0b4f9c; border: 0; border-radius: .5rem; }
+  button:disabled { background: #555; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ouvrir un dossier partagé</h1>
+  <p>Google va vous demander d'autoriser IndexNotes à ouvrir ce seul fichier. Utilisez le même compte Google que dans l'application.</p>
+  <button id="choose" disabled>Choisir le dossier partagé</button>
+  <p id="status" role="status" aria-live="polite">Chargement…</p>
+  <a id="back" class="button" hidden>Retourner dans IndexNotes</a>
+</main>
+<script>
+  const CLIENT_ID = '1068278597869-0m632j8asqq8vvchsu8v8cuhn3873vu8.apps.googleusercontent.com';
+  const API_KEY = 'AIzaSyD-L9pgfpa5pml0peHgkwmhJcyces6yYbA';
+  const APP_ID = '1068278597869';
+
+  const fileId = new URLSearchParams(location.hash.slice(1)).get('file') || '';
+  const choose = document.getElementById('choose');
+  const status = document.getElementById('status');
+  const back = document.getElementById('back');
+  const say = (text) => { status.textContent = text; };
+  let tokenClient = null;
+  let pickerReady = false;
+
+  function ready() {
+    if (!tokenClient || !pickerReady) return;
+    if (!/^[A-Za-z0-9_-]{20,}$/.test(fileId)) {
+      say('Lien incomplet. Ouvrez le lien d\'invitation reçu, ou collez-le dans IndexNotes.');
+      return;
+    }
+    choose.disabled = false;
+    say('Prêt.');
+  }
+
+  function onGapi() {
+    gapi.load('picker', () => { pickerReady = true; ready(); });
+  }
+
+  function onGis() {
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: 'https://www.googleapis.com/auth/drive.file',
+      callback: (response) => {
+        if (response.error) { say('Autorisation refusée.'); return; }
+        openPicker(response.access_token);
+      },
+      error_callback: () => say('La fenêtre Google a été fermée ou bloquée. Réessayez.'),
+    });
+    ready();
+  }
+
+  function openPicker(token) {
+    const view = new google.picker.DocsView(google.picker.ViewId.DOCS).setFileIds(fileId);
+    new google.picker.PickerBuilder()
+      .addView(view)
+      .setOAuthToken(token)
+      .setDeveloperKey(API_KEY)
+      .setAppId(APP_ID)
+      .setLocale('fr')
+      .setTitle('Choisissez le dossier partagé')
+      .setCallback(onPick)
+      .build()
+      .setVisible(true);
+    say('Choisissez le fichier proposé dans la fenêtre Google.');
+  }
+
+  function onPick(data) {
+    if (data.action === google.picker.Action.PICKED) {
+      back.href = 'indexnotes://partage?file=' + encodeURIComponent(data.docs[0].id);
+      back.hidden = false;
+      choose.hidden = true;
+      say('Accès autorisé. Retournez dans IndexNotes pour terminer.');
+      back.focus();
+    } else if (data.action === google.picker.Action.CANCEL) {
+      say('Aucun fichier choisi. Vérifiez que le partage a bien été fait avec ce compte Google.');
+    }
+  }
+
+  choose.addEventListener('click', () => tokenClient.requestAccessToken());
+</script>
+<script src="https://apis.google.com/js/api.js" onload="onGapi()" async defer></script>
+<script src="https://accounts.google.com/gsi/client" onload="onGis()" async defer></script>
+</body>
+</html>
